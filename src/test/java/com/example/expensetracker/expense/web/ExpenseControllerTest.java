@@ -11,6 +11,7 @@ import com.example.expensetracker.expense.Expense;
 import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseNotFoundException;
 import com.example.expensetracker.expense.ExpenseService;
+import com.example.expensetracker.expense.ExpenseStatisticsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -24,9 +25,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,12 +49,16 @@ class ExpenseControllerTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate DATE = LocalDate.of(2026, 11, 15);
     private static final Category FOOD = new Category("Food", CategoryType.VARIABLE);
+    private static final Category RENT = new Category("Rent", CategoryType.FIXED);
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
     private ExpenseService expenseService;
+
+    @MockitoBean
+    private ExpenseStatisticsService expenseStatisticsService;
 
     @Test
     void create_shouldReturn201WithLocation_whenExpenseIsCreated() throws Exception {
@@ -213,6 +221,52 @@ class ExpenseControllerTest {
         mockMvc.perform(delete("/api/v1/expenses/{id}", missingId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("expense with id '" + missingId + "' not found"));
+    }
+
+    @Test
+    void statistics_shouldReturnTotalsWithCategoriesSortedByAmount_whenPeriodHasExpenses() throws Exception {
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
+        when(expenseStatisticsService.totalFor(from, to)).thenReturn(Optional.of(Money.of("4500", "UAH")));
+        when(expenseStatisticsService.averagePerDay(from, to)).thenReturn(Optional.of(Money.of("150", "UAH")));
+        when(expenseStatisticsService.totalsByCategory(from, to))
+                .thenReturn(Map.of(FOOD, Money.of("1500", "UAH"), RENT, Money.of("3000", "UAH")));
+
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01").param("to", "2026-11-30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value("2026-11-01"))
+                .andExpect(jsonPath("$.to").value("2026-11-30"))
+                .andExpect(jsonPath("$.currency").value("UAH"))
+                .andExpect(jsonPath("$.total").value(4500.00))
+                .andExpect(jsonPath("$.averagePerDay").value(150.00))
+                .andExpect(jsonPath("$.byCategory.length()").value(2))
+                .andExpect(jsonPath("$.byCategory[0].categoryId").value(RENT.getId().toString()))
+                .andExpect(jsonPath("$.byCategory[0].categoryName").value("Rent"))
+                .andExpect(jsonPath("$.byCategory[0].amount").value(3000.00))
+                .andExpect(jsonPath("$.byCategory[1].categoryName").value("Food"))
+                .andExpect(jsonPath("$.byCategory[1].amount").value(1500.00));
+    }
+
+    @Test
+    void statistics_shouldReturnNullAmountsAndNoCategories_whenPeriodHasNoExpenses() throws Exception {
+        LocalDate from = LocalDate.of(2026, 10, 1);
+        LocalDate to = LocalDate.of(2026, 10, 31);
+        when(expenseStatisticsService.totalFor(from, to)).thenReturn(Optional.empty());
+        when(expenseStatisticsService.averagePerDay(from, to)).thenReturn(Optional.empty());
+        when(expenseStatisticsService.totalsByCategory(from, to)).thenReturn(Map.of());
+
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-10-01").param("to", "2026-10-31"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currency").value(nullValue()))
+                .andExpect(jsonPath("$.total").value(nullValue()))
+                .andExpect(jsonPath("$.averagePerDay").value(nullValue()))
+                .andExpect(jsonPath("$.byCategory").isEmpty());
+    }
+
+    @Test
+    void statistics_shouldReturn400_whenPeriodBoundIsMissing() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01"))
+                .andExpect(status().isBadRequest());
     }
 
     private static String requestJson(String amount, String description, UUID categoryId) {
