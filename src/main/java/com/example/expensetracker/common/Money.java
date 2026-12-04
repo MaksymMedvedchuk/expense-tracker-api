@@ -10,7 +10,7 @@ public record Money(BigDecimal amount, Currency currency) {
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");
         Objects.requireNonNull(currency, "currency must not be null");
-        amount = amount.setScale(currency.getDefaultFractionDigits(), RoundingMode.HALF_EVEN);
+        amount = withCurrencyScale(amount, currency);
     }
 
     public static Money of(String amount, String currencyCode) {
@@ -30,6 +30,19 @@ public record Money(BigDecimal amount, Currency currency) {
 
     public boolean isPositive() {
         return amount.signum() > 0;
+    }
+
+    /**
+     * Pads the amount with zeros up to the currency scale. Extra non-zero digits are rejected instead of rounded,
+     * so the stored amount is always the one that was given.
+     */
+    private static BigDecimal withCurrencyScale(BigDecimal amount, Currency currency) {
+        int fractionDigits = currency.getDefaultFractionDigits();
+        if (amount.stripTrailingZeros().scale() > fractionDigits) {
+            throw new BusinessRuleViolationException(
+                    currency + " allows at most " + fractionDigits + " decimal places, but was: " + amount);
+        }
+        return amount.setScale(fractionDigits);
     }
 
     private void requireSameCurrency(Money other) {
