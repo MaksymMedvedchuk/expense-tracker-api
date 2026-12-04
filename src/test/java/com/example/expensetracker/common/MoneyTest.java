@@ -63,30 +63,30 @@ class MoneyTest {
         assertThat(hryvnias).isNotEqualTo(dollars);
     }
 
-    @Test
-    void constructor_shouldRoundToCurrencyScale_whenAmountHasExtraDigits() {
-        Money money = Money.of("100.005", "UAH");
-
-        assertThat(money.amount()).isEqualTo(new BigDecimal("100.00"));
+    @ParameterizedTest
+    @CsvSource({
+        "100.005, UAH, 2",
+        "0.004, UAH, 2",
+        "100.4, JPY, 0",
+        "1.0005, BHD, 3"
+    })
+    void constructor_shouldThrowException_whenAmountHasMoreDecimalsThanCurrencyAllows(
+            String amount, String currencyCode, int fractionDigits) {
+        assertThatThrownBy(() -> Money.of(amount, currencyCode))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessage(currencyCode + " allows at most " + fractionDigits + " decimal places, but was: " + amount);
     }
 
     @Test
-    void constructor_shouldRoundHalfUp_whenPrecedingDigitIsOdd() {
-        Money money = Money.of("100.015", "UAH");
+    void constructor_shouldAcceptAmount_whenExtraDecimalsAreZeros() {
+        Money money = Money.of("100.500", "UAH");
 
-        assertThat(money.amount()).isEqualTo(new BigDecimal("100.02"));
-    }
-
-    @Test
-    void constructor_shouldRoundHalfDown_whenPrecedingDigitIsEven() {
-        Money money = Money.of("100.025", "UAH");
-
-        assertThat(money.amount()).isEqualTo(new BigDecimal("100.02"));
+        assertThat(money.amount()).isEqualTo(new BigDecimal("100.50"));
     }
 
     @Test
     void constructor_shouldUseZeroScale_whenCurrencyHasNoMinorUnits() {
-        Money money = Money.of("100.4", "JPY");
+        Money money = Money.of("100.0", "JPY");
 
         assertThat(money.amount()).isEqualTo(new BigDecimal("100"));
     }
@@ -132,7 +132,6 @@ class MoneyTest {
         "0.01, true",
         "100.00, true",
         "0.00, false",
-        "0.004, false",
         "-0.01, false",
         "-100.00, false"
     })

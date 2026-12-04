@@ -1,6 +1,7 @@
 package com.example.expensetracker.expense;
 
 import com.example.expensetracker.category.Category;
+import com.example.expensetracker.common.BusinessRuleViolationException;
 import com.example.expensetracker.common.Money;
 
 import java.time.LocalDate;
@@ -49,14 +50,13 @@ public class ExpenseStatisticsService {
                 .distinct()
                 .toList();
         if (currencies.size() > 1) {
-            throw new IllegalArgumentException(
-                    "currencies must match: " + currencies.get(0) + " and " + currencies.get(1));
+            throw new MixedCurrenciesException(currencies.get(0), currencies.get(1));
         }
     }
 
     private static void requireValidPeriod(LocalDate from, LocalDate to) {
         if (from.isAfter(to)) {
-            throw new IllegalArgumentException("from must not be after to: " + from + " > " + to);
+            throw new BusinessRuleViolationException("from must not be after to: " + from + " > " + to);
         }
     }
 

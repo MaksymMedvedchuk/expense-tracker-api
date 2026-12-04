@@ -12,6 +12,7 @@ import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseNotFoundException;
 import com.example.expensetracker.expense.ExpenseService;
 import com.example.expensetracker.expense.ExpenseStatisticsService;
+import com.example.expensetracker.expense.MixedCurrenciesException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -24,6 +25,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -271,6 +273,30 @@ class ExpenseControllerTest {
     void statistics_shouldReturn400_whenPeriodBoundIsMissing() throws Exception {
         mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void statistics_shouldReturn400_whenFromIsAfterTo() throws Exception {
+        LocalDate from = LocalDate.of(2026, 11, 30);
+        LocalDate to = LocalDate.of(2026, 11, 1);
+        when(expenseStatisticsService.totalFor(from, to))
+                .thenThrow(new BusinessRuleViolationException("from must not be after to: 2026-11-30 > 2026-11-01"));
+
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-30").param("to", "2026-11-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("from must not be after to: 2026-11-30 > 2026-11-01"));
+    }
+
+    @Test
+    void statistics_shouldReturn409_whenExpensesHaveDifferentCurrencies() throws Exception {
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
+        when(expenseStatisticsService.totalFor(from, to)).thenThrow(
+                new MixedCurrenciesException(Currency.getInstance("UAH"), Currency.getInstance("USD")));
+
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01").param("to", "2026-11-30"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("expenses in the period use different currencies: UAH and USD"));
     }
 
     private static String requestJson(String amount, String description, UUID categoryId) {

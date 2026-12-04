@@ -2,6 +2,7 @@ package com.example.expensetracker.expense;
 
 import com.example.expensetracker.category.Category;
 import com.example.expensetracker.category.CategoryType;
+import com.example.expensetracker.common.BusinessRuleViolationException;
 import com.example.expensetracker.common.Money;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,7 @@ class ExpenseStatisticsServiceTest {
     @Test
     void totalFor_shouldThrowException_whenFromIsAfterTo() {
         assertThatThrownBy(() -> service.totalFor(TO, FROM))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("from must not be after to: 2026-11-30 > 2026-11-01");
     }
 
@@ -92,8 +93,8 @@ class ExpenseStatisticsServiceTest {
                 new Expense(Money.of("10.00", "USD"), TO, "Book", FOOD, CLOCK));
 
         assertThatThrownBy(() -> service.totalFor(FROM, TO))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("currencies must match: UAH and USD");
+                .isInstanceOf(MixedCurrenciesException.class)
+                .hasMessage("expenses in the period use different currencies: UAH and USD");
     }
 
     @Test
@@ -124,7 +125,7 @@ class ExpenseStatisticsServiceTest {
     @Test
     void totalsByCategory_shouldThrowException_whenFromIsAfterTo() {
         assertThatThrownBy(() -> service.totalsByCategory(TO, FROM))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("from must not be after to: 2026-11-30 > 2026-11-01");
     }
 
@@ -135,8 +136,8 @@ class ExpenseStatisticsServiceTest {
                 new Expense(Money.of("10.00", "USD"), TO, "Ticket", categoryNamed("Travel"), CLOCK));
 
         assertThatThrownBy(() -> service.totalsByCategory(FROM, TO))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("currencies must match: UAH and USD");
+                .isInstanceOf(MixedCurrenciesException.class)
+                .hasMessage("expenses in the period use different currencies: UAH and USD");
     }
 
     @Test
@@ -163,7 +164,7 @@ class ExpenseStatisticsServiceTest {
     @Test
     void averagePerDay_shouldThrowException_whenFromIsAfterTo() {
         assertThatThrownBy(() -> service.averagePerDay(TO, FROM))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessage("from must not be after to: 2026-11-30 > 2026-11-01");
     }
 
