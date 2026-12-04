@@ -6,6 +6,7 @@ import com.example.expensetracker.common.web.PageResponse;
 import com.example.expensetracker.expense.Expense;
 import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseService;
+import com.example.expensetracker.expense.ExpenseStatisticsService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,10 +34,14 @@ public class ExpenseController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ExpenseService expenseService;
+    private final ExpenseStatisticsService expenseStatisticsService;
     private final ExpenseMapper expenseMapper;
 
-    public ExpenseController(ExpenseService expenseService, ExpenseMapper expenseMapper) {
+    public ExpenseController(
+            ExpenseService expenseService, ExpenseStatisticsService expenseStatisticsService,
+            ExpenseMapper expenseMapper) {
         this.expenseService = expenseService;
+        this.expenseStatisticsService = expenseStatisticsService;
         this.expenseMapper = expenseMapper;
     }
 
@@ -69,6 +74,18 @@ public class ExpenseController {
         Page<Expense> expenses = expenseService.findAll(
                 new ExpenseFilter(from, to, categoryId), new PageRequest(page, size));
         return PageResponse.from(expenses, expenseMapper::toResponse);
+    }
+
+    @GetMapping("/statistics")
+    public ExpenseStatisticsResponse statistics(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return expenseMapper.toStatisticsResponse(
+                from,
+                to,
+                expenseStatisticsService.totalFor(from, to),
+                expenseStatisticsService.averagePerDay(from, to),
+                expenseStatisticsService.totalsByCategory(from, to));
     }
 
     @PutMapping("/{id}")
