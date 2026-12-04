@@ -77,7 +77,8 @@ class ExpenseServiceTest {
         when(categoryService.findById(missingId)).thenThrow(new CategoryNotFoundException(missingId));
 
         assertThatThrownBy(() -> service.create(AMOUNT, TODAY, "Lunch", missingId))
-                .isInstanceOf(CategoryNotFoundException.class);
+                .isInstanceOf(ExpenseCategoryNotFoundException.class)
+                .hasMessage("expense category with id '" + missingId + "' not found");
         verify(expenseRepository, never()).save(any());
     }
 
@@ -154,7 +155,8 @@ class ExpenseServiceTest {
 
         assertThatThrownBy(() -> service.update(expense.getId(), Money.of("1.00", "UAH"), TODAY, "Flat",
                 missingCategoryId))
-                .isInstanceOf(CategoryNotFoundException.class);
+                .isInstanceOf(ExpenseCategoryNotFoundException.class)
+                .hasMessage("expense category with id '" + missingCategoryId + "' not found");
         assertThat(expense.getAmount()).isEqualTo(AMOUNT);
         verify(expenseRepository, never()).save(any());
     }
