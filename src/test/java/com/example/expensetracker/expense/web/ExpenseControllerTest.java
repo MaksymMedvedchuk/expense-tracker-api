@@ -31,9 +31,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -92,14 +94,40 @@ class ExpenseControllerTest {
     }
 
     @Test
-    void create_shouldReturn400_whenAmountIsNotPositive() throws Exception {
-        when(expenseService.create(Money.of("0", "UAH"), DATE, "Lunch", FOOD.getId()))
-                .thenThrow(new BusinessRuleViolationException("expense amount must be positive, but was: 0.00 UAH"));
-
+    void create_shouldReturn400WithInvalidField_whenAmountIsNotPositive() throws Exception {
         mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("0", "Lunch", FOOD.getId())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("expense amount must be positive, but was: 0.00 UAH"));
+                .andExpect(jsonPath("$.errors[0].field").value("amount"))
+                .andExpect(jsonPath("$.errors[0].message").value("must be greater than 0"));
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void create_shouldReturn400WithEveryMissingField_whenRequiredFieldsAreMissing() throws Exception {
+        mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field",
+                        containsInAnyOrder("amount", "currency", "date", "categoryId")));
+    }
+
+    @Test
+    void create_shouldReturn400WithInvalidField_whenCurrencyIsNotSupported() throws Exception {
+        mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson("150.50", "GBP", "Lunch", FOOD.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("currency"))
+                .andExpect(jsonPath("$.errors[0].message")
+                        .value("must be one of the supported currencies: UAH, USD, EUR"));
+    }
+
+    @Test
+    void create_shouldReturn400WithInvalidField_whenDescriptionIsTooLong() throws Exception {
+        mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson("150.50", "a".repeat(201), FOOD.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("description"))
+                .andExpect(jsonPath("$.errors[0].message").value("size must be between 0 and 200"));
     }
 
     @Test
@@ -158,14 +186,28 @@ class ExpenseControllerTest {
                 .andExpect(jsonPath("$.size").value(5));
     }
 
-    /**
-     * Still a 500 until the size limit becomes request validation (400); the internal message must not leak.
-     */
     @Test
-    void findAll_shouldReturn500WithoutInternalMessage_whenSizeExceedsMaximum() throws Exception {
+    void findAll_shouldReturn400WithInvalidParameter_whenSizeExceedsMaximum() throws Exception {
         mockMvc.perform(get("/api/v1/expenses").param("size", "101"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.detail").value("Internal server error"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].message").value("must be less than or equal to 100"));
+    }
+
+    @Test
+    void findAll_shouldReturn400WithInvalidParameter_whenPageIsNegative() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].message").value("must be greater than or equal to 0"));
+    }
+
+    @Test
+    void findAll_shouldReturn400WithInvalidParameter_whenSizeIsZero() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].message").value("must be greater than or equal to 1"));
     }
 
     @Test
@@ -181,6 +223,16 @@ class ExpenseControllerTest {
                 .andExpect(jsonPath("$.id").value(expense.getId().toString()))
                 .andExpect(jsonPath("$.amount").value(200.00))
                 .andExpect(jsonPath("$.description").value("Dinner"));
+    }
+
+    @Test
+    void update_shouldReturn400WithInvalidField_whenAmountIsMissing() throws Exception {
+        mockMvc.perform(put("/api/v1/expenses/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson("null", "Lunch", FOOD.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("amount"))
+                .andExpect(jsonPath("$.errors[0].message").value("must not be null"));
+        verifyNoInteractions(expenseService);
     }
 
     @Test
@@ -300,8 +352,12 @@ class ExpenseControllerTest {
     }
 
     private static String requestJson(String amount, String description, UUID categoryId) {
+        return requestJson(amount, "UAH", description, categoryId);
+    }
+
+    private static String requestJson(String amount, String currency, String description, UUID categoryId) {
         return """
-                {"amount": %s, "currency": "UAH", "date": "2026-11-15", "description": "%s", "categoryId": "%s"}
-                """.formatted(amount, description, categoryId);
+                {"amount": %s, "currency": "%s", "date": "2026-11-15", "description": "%s", "categoryId": "%s"}
+                """.formatted(amount, currency, description, categoryId);
     }
 }
