@@ -1,6 +1,7 @@
 package com.example.expensetracker.expense;
 
 import com.example.expensetracker.category.Category;
+import com.example.expensetracker.category.CategoryNotFoundException;
 import com.example.expensetracker.category.CategoryService;
 import com.example.expensetracker.common.Money;
 import com.example.expensetracker.common.Page;
@@ -24,7 +25,7 @@ public class ExpenseService {
     }
 
     public Expense create(Money amount, LocalDate date, String description, UUID categoryId) {
-        Category category = categoryService.findById(categoryId);
+        Category category = requireCategory(categoryId);
         Expense expense = new Expense(amount, date, description, category, clock);
         return expenseRepository.save(expense);
     }
@@ -40,7 +41,7 @@ public class ExpenseService {
 
     public Expense update(UUID id, Money amount, LocalDate date, String description, UUID categoryId) {
         Expense expense = findById(id);
-        Category category = categoryService.findById(categoryId);
+        Category category = requireCategory(categoryId);
         expense.update(amount, date, description, category, clock);
         return expenseRepository.save(expense);
     }
@@ -48,5 +49,16 @@ public class ExpenseService {
     public void delete(UUID id) {
         findById(id);
         expenseRepository.deleteById(id);
+    }
+
+    /**
+     * A missing category is invalid input for an expense, not a missing resource, so the exception is translated.
+     */
+    private Category requireCategory(UUID categoryId) {
+        try {
+            return categoryService.findById(categoryId);
+        } catch (CategoryNotFoundException e) {
+            throw new ExpenseCategoryNotFoundException(categoryId);
+        }
     }
 }

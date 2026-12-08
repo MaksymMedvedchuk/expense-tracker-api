@@ -1,13 +1,13 @@
 package com.example.expensetracker.expense.web;
 
 import com.example.expensetracker.category.Category;
-import com.example.expensetracker.category.CategoryNotFoundException;
 import com.example.expensetracker.category.CategoryType;
 import com.example.expensetracker.common.BusinessRuleViolationException;
 import com.example.expensetracker.common.Money;
 import com.example.expensetracker.common.Page;
 import com.example.expensetracker.common.PageRequest;
 import com.example.expensetracker.expense.Expense;
+import com.example.expensetracker.expense.ExpenseCategoryNotFoundException;
 import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseNotFoundException;
 import com.example.expensetracker.expense.ExpenseService;
@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -81,12 +80,13 @@ class ExpenseControllerTest {
     void create_shouldReturn400_whenCategoryDoesNotExist() throws Exception {
         UUID missingCategoryId = UUID.randomUUID();
         when(expenseService.create(Money.of("150.50", "UAH"), DATE, "Lunch", missingCategoryId))
-                .thenThrow(new CategoryNotFoundException(missingCategoryId));
+                .thenThrow(new ExpenseCategoryNotFoundException(missingCategoryId));
 
         mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("150.50", "Lunch", missingCategoryId)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("category with id '" + missingCategoryId + "' not found"));
+                .andExpect(jsonPath("$.detail")
+                        .value("expense category with id '" + missingCategoryId + "' not found"));
     }
 
     @Test
@@ -156,11 +156,14 @@ class ExpenseControllerTest {
                 .andExpect(jsonPath("$.size").value(5));
     }
 
+    /**
+     * Still a 500 until the size limit becomes request validation (400); the internal message must not leak.
+     */
     @Test
-    void findAll_shouldReject_whenSizeExceedsMaximum() {
-        assertThatThrownBy(() -> mockMvc.perform(get("/api/v1/expenses").param("size", "101")))
-                .hasRootCauseInstanceOf(IllegalArgumentException.class)
-                .hasRootCauseMessage("size must not exceed 100, but was: 101");
+    void findAll_shouldReturn500WithoutInternalMessage_whenSizeExceedsMaximum() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses").param("size", "101"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("Internal server error"));
     }
 
     @Test
@@ -195,12 +198,13 @@ class ExpenseControllerTest {
         UUID expenseId = UUID.randomUUID();
         UUID missingCategoryId = UUID.randomUUID();
         when(expenseService.update(expenseId, Money.of("200.00", "UAH"), DATE, "Dinner", missingCategoryId))
-                .thenThrow(new CategoryNotFoundException(missingCategoryId));
+                .thenThrow(new ExpenseCategoryNotFoundException(missingCategoryId));
 
         mockMvc.perform(put("/api/v1/expenses/{id}", expenseId).contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("200.00", "Dinner", missingCategoryId)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("category with id '" + missingCategoryId + "' not found"));
+                .andExpect(jsonPath("$.detail")
+                        .value("expense category with id '" + missingCategoryId + "' not found"));
     }
 
     @Test
