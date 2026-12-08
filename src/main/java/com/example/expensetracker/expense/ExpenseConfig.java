@@ -19,6 +19,11 @@ class ExpenseConfig {
     }
 
     @Bean
+    ExpenseStatisticsService expenseStatisticsService(ExpenseRepository expenseRepository) {
+        return new ExpenseStatisticsService(expenseRepository);
+    }
+
+    @Bean
     CategoryUsage categoryUsage(ExpenseRepository expenseRepository) {
         return new ExpenseCategoryUsage(expenseRepository);
     }
