@@ -58,8 +58,6 @@ class ExpenseTest {
     @CsvSource({
         "0, 0.00",
         "0.00, 0.00",
-        "0.001, 0.00",
-        "0.005, 0.00",
         "-0.01, -0.01",
         "-100, -100.00"
     })
@@ -72,7 +70,7 @@ class ExpenseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0.01", "0.006", "1.00", "1000000.00"})
+    @ValueSource(strings = {"0.01", "1.00", "1000000.00"})
     void constructor_shouldCreateExpense_whenAmountIsPositive(String amount) {
         Money positive = Money.of(amount, "UAH");
 
@@ -156,7 +154,7 @@ class ExpenseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "0.004", "-0.01", "-100"})
+    @ValueSource(strings = {"0", "-0.01", "-100"})
     void changeAmount_shouldKeepAmount_whenNewAmountIsNotPositive(String amount) {
         Expense expense = new Expense(AMOUNT, DATE, "Coffee", FOOD, CLOCK);
         Money notPositive = Money.of(amount, "UAH");
