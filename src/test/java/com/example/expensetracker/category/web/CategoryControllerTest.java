@@ -6,7 +6,6 @@ import com.example.expensetracker.category.CategoryNotFoundException;
 import com.example.expensetracker.category.CategoryService;
 import com.example.expensetracker.category.CategoryType;
 import com.example.expensetracker.category.DuplicateCategoryNameException;
-import com.example.expensetracker.common.BusinessRuleViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -20,6 +19,7 @@ import java.util.UUID;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -67,16 +67,37 @@ class CategoryControllerTest {
     }
 
     @Test
-    void create_shouldReturn400_whenNameIsBlank() throws Exception {
-        when(categoryService.create("  ", CategoryType.VARIABLE))
-                .thenThrow(new BusinessRuleViolationException("category name must not be blank"));
-
+    void create_shouldReturn400WithInvalidField_whenNameIsBlank() throws Exception {
         mockMvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name": "  ", "type": "VARIABLE"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("category name must not be blank"));
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].message").value("must not be blank"));
+        verifyNoInteractions(categoryService);
+    }
+
+    @Test
+    void create_shouldReturn400WithInvalidField_whenNameIsTooLong() throws Exception {
+        mockMvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "%s", "type": "VARIABLE"}
+                                """.formatted("a".repeat(51))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].message").value("size must be between 0 and 50"));
+    }
+
+    @Test
+    void create_shouldReturn400WithInvalidField_whenTypeIsMissing() throws Exception {
+        mockMvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Food"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("type"))
+                .andExpect(jsonPath("$.errors[0].message").value("must not be null"));
     }
 
     @Test
@@ -134,6 +155,18 @@ class CategoryControllerTest {
                 .andExpect(jsonPath("$.id").value(category.getId().toString()))
                 .andExpect(jsonPath("$.name").value("Rent"))
                 .andExpect(jsonPath("$.type").value("FIXED"));
+    }
+
+    @Test
+    void update_shouldReturn400WithInvalidField_whenNameIsBlank() throws Exception {
+        mockMvc.perform(put("/api/v1/categories/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "", "type": "VARIABLE"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].message").value("must not be blank"));
+        verifyNoInteractions(categoryService);
     }
 
     @Test
