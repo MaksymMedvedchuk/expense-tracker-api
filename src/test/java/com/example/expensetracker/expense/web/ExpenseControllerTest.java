@@ -19,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
@@ -32,7 +33,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,6 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,12 +75,8 @@ class ExpenseControllerTest {
                         .content(requestJson("150.50", "Lunch", FOOD.getId())))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/api/v1/expenses/" + lunch.getId()))
-                .andExpect(jsonPath("$.id").value(lunch.getId().toString()))
-                .andExpect(jsonPath("$.amount").value(150.50))
-                .andExpect(jsonPath("$.currency").value("UAH"))
-                .andExpect(jsonPath("$.date").value("2026-11-15"))
-                .andExpect(jsonPath("$.description").value("Lunch"))
-                .andExpect(jsonPath("$.categoryId").value(FOOD.getId().toString()));
+                .andExpect(content().json(expenseJson(lunch.getId(), "150.50", "Lunch"), JsonCompareMode.STRICT))
+                .andExpect(content().string(containsString("\"amount\":150.50")));
     }
 
     @Test
@@ -98,8 +97,17 @@ class ExpenseControllerTest {
         mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("0", "Lunch", FOOD.getId())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("amount"))
-                .andExpect(jsonPath("$.errors[0].message").value("must be greater than 0"));
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().json("""
+                        {
+                          "type": "about:blank",
+                          "title": "Bad Request",
+                          "status": 400,
+                          "detail": "Invalid request content.",
+                          "instance": "/api/v1/expenses",
+                          "errors": [{"field": "amount", "message": "must be greater than 0"}]
+                        }
+                        """, JsonCompareMode.STRICT));
         verifyNoInteractions(expenseService);
     }
 
@@ -131,14 +139,32 @@ class ExpenseControllerTest {
     }
 
     @Test
+    void create_shouldReturn400ProblemDetail_whenBodyIsMalformedJson() throws Exception {
+        mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON).content("{\"amount\": "))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void create_shouldReturn400ProblemDetail_whenDateIsInvalid() throws Exception {
+        mockMvc.perform(post("/api/v1/expenses").contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson("150.50", "Lunch", FOOD.getId()).replace("2026-11-15", "2026-13-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
     void findById_shouldReturnExpense_whenItExists() throws Exception {
         Expense lunch = new Expense(Money.of("150.50", "UAH"), DATE, "Lunch", FOOD, CLOCK);
         when(expenseService.findById(lunch.getId())).thenReturn(lunch);
 
         mockMvc.perform(get("/api/v1/expenses/{id}", lunch.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(lunch.getId().toString()))
-                .andExpect(jsonPath("$.description").value("Lunch"));
+                .andExpect(content().json(expenseJson(lunch.getId(), "150.50", "Lunch"), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -148,7 +174,46 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/v1/expenses/{id}", missingId))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("expense with id '" + missingId + "' not found"));
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().json("""
+                        {
+                          "type": "about:blank",
+                          "title": "Not Found",
+                          "status": 404,
+                          "detail": "expense with id '%1$s' not found",
+                          "instance": "/api/v1/expenses/%1$s"
+                        }
+                        """.formatted(missingId), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void findById_shouldReturn400ProblemDetail_whenIdIsNotUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses/{id}", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void findById_shouldReturn500WithoutInternalMessage_whenUnexpectedErrorOccurs() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(expenseService.findById(id))
+                .thenThrow(new IllegalStateException("connection refused: db-password=secret"));
+
+        mockMvc.perform(get("/api/v1/expenses/{id}", id))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().json("""
+                        {
+                          "type": "about:blank",
+                          "title": "Internal Server Error",
+                          "status": 500,
+                          "detail": "Internal server error",
+                          "instance": "/api/v1/expenses/%s"
+                        }
+                        """.formatted(id), JsonCompareMode.STRICT))
+                .andExpect(content().string(not(containsString("db-password"))));
     }
 
     @Test
@@ -165,12 +230,9 @@ class ExpenseControllerTest {
                         .param("page", "1")
                         .param("size", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].id").value(lunch.getId().toString()))
-                .andExpect(jsonPath("$.page").value(1))
-                .andExpect(jsonPath("$.size").value(2))
-                .andExpect(jsonPath("$.totalElements").value(3))
-                .andExpect(jsonPath("$.totalPages").value(2));
+                .andExpect(content().json("""
+                        {"content": [%s], "page": 1, "size": 2, "totalElements": 3, "totalPages": 2}
+                        """.formatted(expenseJson(lunch.getId(), "150.50", "Lunch")), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -181,9 +243,9 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/v1/expenses"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(0))
-                .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.size").value(5));
+                .andExpect(content().json("""
+                        {"content": [], "page": 0, "size": 5, "totalElements": 0, "totalPages": 0}
+                        """, JsonCompareMode.STRICT));
     }
 
     @Test
@@ -220,9 +282,8 @@ class ExpenseControllerTest {
         mockMvc.perform(put("/api/v1/expenses/{id}", expense.getId()).contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson("200.00", "Dinner", FOOD.getId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(expense.getId().toString()))
-                .andExpect(jsonPath("$.amount").value(200.00))
-                .andExpect(jsonPath("$.description").value("Dinner"));
+                .andExpect(content().json(expenseJson(expense.getId(), "200.00", "Dinner"), JsonCompareMode.STRICT))
+                .andExpect(content().string(containsString("\"amount\":200.00")));
     }
 
     @Test
@@ -292,17 +353,21 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01").param("to", "2026-11-30"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.from").value("2026-11-01"))
-                .andExpect(jsonPath("$.to").value("2026-11-30"))
-                .andExpect(jsonPath("$.currency").value("UAH"))
-                .andExpect(jsonPath("$.total").value(4500.00))
-                .andExpect(jsonPath("$.averagePerDay").value(150.00))
-                .andExpect(jsonPath("$.byCategory.length()").value(2))
-                .andExpect(jsonPath("$.byCategory[0].categoryId").value(RENT.getId().toString()))
-                .andExpect(jsonPath("$.byCategory[0].categoryName").value("Rent"))
-                .andExpect(jsonPath("$.byCategory[0].amount").value(3000.00))
-                .andExpect(jsonPath("$.byCategory[1].categoryName").value("Food"))
-                .andExpect(jsonPath("$.byCategory[1].amount").value(1500.00));
+                .andExpect(content().json("""
+                        {
+                          "from": "2026-11-01",
+                          "to": "2026-11-30",
+                          "currency": "UAH",
+                          "total": 4500.00,
+                          "averagePerDay": 150.00,
+                          "byCategory": [
+                            {"categoryId": "%s", "categoryName": "Rent", "amount": 3000.00},
+                            {"categoryId": "%s", "categoryName": "Food", "amount": 1500.00}
+                          ]
+                        }
+                        """.formatted(RENT.getId(), FOOD.getId()), JsonCompareMode.STRICT))
+                .andExpect(content().string(containsString("\"total\":4500.00")))
+                .andExpect(content().string(containsString("\"averagePerDay\":150.00")));
     }
 
     @Test
@@ -315,16 +380,31 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-10-01").param("to", "2026-10-31"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.currency").value(nullValue()))
-                .andExpect(jsonPath("$.total").value(nullValue()))
-                .andExpect(jsonPath("$.averagePerDay").value(nullValue()))
-                .andExpect(jsonPath("$.byCategory").isEmpty());
+                .andExpect(content().json("""
+                        {
+                          "from": "2026-10-01",
+                          "to": "2026-10-31",
+                          "currency": null,
+                          "total": null,
+                          "averagePerDay": null,
+                          "byCategory": []
+                        }
+                        """, JsonCompareMode.STRICT));
     }
 
     @Test
     void statistics_shouldReturn400_whenPeriodBoundIsMissing() throws Exception {
         mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void statistics_shouldReturn400ProblemDetail_whenDateIsInvalid() throws Exception {
+        mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-13-01").param("to", "2026-11-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        verifyNoInteractions(expenseStatisticsService);
     }
 
     @Test
@@ -348,7 +428,22 @@ class ExpenseControllerTest {
 
         mockMvc.perform(get("/api/v1/expenses/statistics").param("from", "2026-11-01").param("to", "2026-11-30"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("expenses in the period use different currencies: UAH and USD"));
+                .andExpect(content().json("""
+                        {
+                          "type": "about:blank",
+                          "title": "Conflict",
+                          "status": 409,
+                          "detail": "expenses in the period use different currencies: UAH and USD",
+                          "instance": "/api/v1/expenses/statistics"
+                        }
+                        """, JsonCompareMode.STRICT));
+    }
+
+    private static String expenseJson(UUID id, String amount, String description) {
+        return """
+                {"id": "%s", "amount": %s, "currency": "UAH", "date": "2026-11-15",
+                 "description": "%s", "categoryId": "%s"}
+                """.formatted(id, amount, description, FOOD.getId());
     }
 
     private static String requestJson(String amount, String description, UUID categoryId) {
