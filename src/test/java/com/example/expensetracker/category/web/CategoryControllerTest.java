@@ -12,6 +12,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -25,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -51,9 +53,7 @@ class CategoryControllerTest {
         mockMvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON).content(FOOD_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/api/v1/categories/" + food.getId()))
-                .andExpect(jsonPath("$.id").value(food.getId().toString()))
-                .andExpect(jsonPath("$.name").value("Food"))
-                .andExpect(jsonPath("$.type").value("VARIABLE"));
+                .andExpect(content().json(categoryJson(food), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -101,6 +101,18 @@ class CategoryControllerTest {
     }
 
     @Test
+    void create_shouldReturn400ProblemDetail_whenTypeIsUnknown() throws Exception {
+        mockMvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Food", "type": "UNKNOWN"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400));
+        verifyNoInteractions(categoryService);
+    }
+
+    @Test
     void findAll_shouldReturnAllCategories() throws Exception {
         Category food = new Category("Food", CategoryType.VARIABLE);
         Category rent = new Category("Rent", CategoryType.FIXED);
@@ -108,9 +120,17 @@ class CategoryControllerTest {
 
         mockMvc.perform(get("/api/v1/categories"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].name").value("Food"))
-                .andExpect(jsonPath("$[1].name").value("Rent"));
+                .andExpect(content().json(
+                        "[" + categoryJson(food) + "," + categoryJson(rent) + "]", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void findAll_shouldReturnEmptyArray_whenThereAreNoCategories() throws Exception {
+        when(categoryService.findAll()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/categories"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", JsonCompareMode.STRICT));
     }
 
     @Test
@@ -120,8 +140,7 @@ class CategoryControllerTest {
 
         mockMvc.perform(get("/api/v1/categories/{id}", food.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(food.getId().toString()))
-                .andExpect(jsonPath("$.name").value("Food"));
+                .andExpect(content().json(categoryJson(food), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -152,9 +171,7 @@ class CategoryControllerTest {
                                 {"name": "Rent", "type": "FIXED"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(category.getId().toString()))
-                .andExpect(jsonPath("$.name").value("Rent"))
-                .andExpect(jsonPath("$.type").value("FIXED"));
+                .andExpect(content().json(categoryJson(category), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -215,5 +232,11 @@ class CategoryControllerTest {
         mockMvc.perform(delete("/api/v1/categories/{id}", id))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("category with id '" + id + "' is used by expenses"));
+    }
+
+    private static String categoryJson(Category category) {
+        return """
+                {"id": "%s", "name": "%s", "type": "%s"}
+                """.formatted(category.getId(), category.getName(), category.getType());
     }
 }
