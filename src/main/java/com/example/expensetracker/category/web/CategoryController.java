@@ -2,6 +2,7 @@ package com.example.expensetracker.category.web;
 
 import com.example.expensetracker.category.Category;
 import com.example.expensetracker.category.CategoryService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,7 +33,7 @@ public class CategoryController {
     }
 
     @PostMapping
-    public ResponseEntity<CategoryResponse> create(@RequestBody CategoryRequest request) {
+    public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryRequest request) {
         Category created = categoryService.create(request.name(), request.type());
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -54,7 +55,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
-    public CategoryResponse update(@PathVariable UUID id, @RequestBody CategoryRequest request) {
+    public CategoryResponse update(@PathVariable UUID id, @Valid @RequestBody CategoryRequest request) {
         return categoryMapper.toResponse(categoryService.update(id, request.name(), request.type()));
     }
 

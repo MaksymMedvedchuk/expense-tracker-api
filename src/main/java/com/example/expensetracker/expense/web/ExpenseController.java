@@ -7,6 +7,9 @@ import com.example.expensetracker.expense.Expense;
 import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseService;
 import com.example.expensetracker.expense.ExpenseStatisticsService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,7 +49,7 @@ public class ExpenseController {
     }
 
     @PostMapping
-    public ResponseEntity<ExpenseResponse> create(@RequestBody ExpenseRequest request) {
+    public ResponseEntity<ExpenseResponse> create(@Valid @RequestBody ExpenseRequest request) {
         Expense created = expenseService.create(
                 expenseMapper.toMoney(request), request.date(), request.description(), request.categoryId());
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -66,11 +69,8 @@ public class ExpenseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) UUID categoryId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size) {
-        if (size > MAX_PAGE_SIZE) {
-            throw new IllegalArgumentException("size must not exceed " + MAX_PAGE_SIZE + ", but was: " + size);
-        }
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) @Min(1) @Max(MAX_PAGE_SIZE) int size) {
         Page<Expense> expenses = expenseService.findAll(
                 new ExpenseFilter(from, to, categoryId), new PageRequest(page, size));
         return PageResponse.from(expenses, expenseMapper::toResponse);
@@ -89,7 +89,7 @@ public class ExpenseController {
     }
 
     @PutMapping("/{id}")
-    public ExpenseResponse update(@PathVariable UUID id, @RequestBody ExpenseRequest request) {
+    public ExpenseResponse update(@PathVariable UUID id, @Valid @RequestBody ExpenseRequest request) {
         Expense updated = expenseService.update(
                 id, expenseMapper.toMoney(request), request.date(), request.description(), request.categoryId());
         return expenseMapper.toResponse(updated);
