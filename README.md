@@ -22,6 +22,15 @@ The connection is configured by environment variables; the defaults match `compo
 
 Hibernate never creates the schema (`spring.jpa.hibernate.ddl-auto=validate`): tables come only from Flyway migrations.
 
+## Database migrations
+
+The schema is versioned by Flyway; migrations run automatically when the application starts.
+
+- Location: `src/main/resources/db/migration`
+- Name: `V<N>__<snake_case_description>.sql`, where `N` is the next whole number, e.g. `V2__add_user_id_to_expenses.sql`
+- A migration that is already committed is never edited: every change goes into a new migration.
+  A Claude Code hook (`.claude/hooks/protect-migrations.sh`) blocks edits to existing migration files.
+
 ## Git Flow
 
 - `main` — stable branch
