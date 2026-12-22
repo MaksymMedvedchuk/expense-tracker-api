@@ -2,6 +2,26 @@
 
 REST API for tracking personal expenses.
 
+## Local run
+
+The application needs PostgreSQL 16, which runs in Docker:
+
+```bash
+docker compose up -d   # start PostgreSQL (data is kept in the postgres-data volume)
+./gradlew bootRun      # start the application on http://localhost:8080
+docker compose down    # stop PostgreSQL; add -v to delete the data as well
+```
+
+The connection is configured by environment variables; the defaults match `compose.yaml` and are for local development only.
+
+| Variable | Default |
+|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/expenses` |
+| `DB_USERNAME` | `expenses` |
+| `DB_PASSWORD` | `expenses` |
+
+Hibernate never creates the schema (`spring.jpa.hibernate.ddl-auto=validate`): tables come only from Flyway migrations.
+
 ## Git Flow
 
 - `main` — stable branch
