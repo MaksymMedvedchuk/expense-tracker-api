@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +60,42 @@ class CategoryTest {
         Category second = new Category("Food", CategoryType.VARIABLE);
 
         assertThat(first.getId()).isNotNull().isNotEqualTo(second.getId());
+    }
+
+    @Test
+    void restore_shouldKeepGivenId() {
+        UUID id = UUID.fromString("3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b");
+
+        Category category = Category.restore(id, " Rent ", CategoryType.FIXED);
+
+        assertThat(category.getId()).isEqualTo(id);
+        assertThat(category.getName()).isEqualTo("Rent");
+        assertThat(category.getType()).isEqualTo(CategoryType.FIXED);
+    }
+
+    @Test
+    void restore_shouldThrowException_whenNameIsBlank() {
+        UUID id = UUID.randomUUID();
+
+        assertThatThrownBy(() -> Category.restore(id, " ", CategoryType.FIXED))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageStartingWith("category name must not be blank");
+    }
+
+    @Test
+    void restore_shouldThrowException_whenIdIsNull() {
+        assertThatThrownBy(() -> Category.restore(null, "Rent", CategoryType.FIXED))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("id must not be null");
+    }
+
+    @Test
+    void equals_shouldReturnTrue_whenRestoredWithSameId() {
+        Category original = new Category("Food", CategoryType.VARIABLE);
+
+        Category restored = Category.restore(original.getId(), "Groceries", CategoryType.FIXED);
+
+        assertThat(restored).isEqualTo(original);
     }
 
     @Test
