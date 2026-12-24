@@ -1,5 +1,6 @@
 package com.example.expensetracker.category.persistence;
 
+import com.example.expensetracker.category.Category;
 import com.example.expensetracker.category.CategoryType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,11 +13,11 @@ import java.util.UUID;
 
 /**
  * Row of the {@code categories} table. Holds no business rules: those live in the domain
- * {@link com.example.expensetracker.category.Category}, which this class is mapped to and from.
+ * {@link Category}, which this class is mapped to and from. Public because expense entities reference it.
  */
 @Entity
 @Table(name = "categories")
-class CategoryEntity {
+public class CategoryEntity {
 
     /**
      * Assigned by the domain when the category is created, so there is no {@code @GeneratedValue}.
@@ -37,21 +38,17 @@ class CategoryEntity {
     protected CategoryEntity() {
     }
 
-    CategoryEntity(UUID id, String name, CategoryType type) {
+    private CategoryEntity(UUID id, String name, CategoryType type) {
         this.id = id;
         this.name = name;
         this.type = type;
     }
 
-    UUID getId() {
-        return id;
+    public static CategoryEntity from(Category category) {
+        return new CategoryEntity(category.getId(), category.getName(), category.getType());
     }
 
-    String getName() {
-        return name;
-    }
-
-    CategoryType getType() {
-        return type;
+    public Category toDomain() {
+        return Category.restore(id, name, type);
     }
 }

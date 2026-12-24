@@ -1,45 +1,42 @@
 package com.example.expensetracker.expense;
 
-import com.example.expensetracker.category.Category;
-import com.example.expensetracker.category.CategoryType;
-import com.example.expensetracker.common.Money;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class ExpenseCategoryUsageTest {
 
-    private static final Category FOOD = new Category("Food", CategoryType.VARIABLE);
-    private static final Category RENT = new Category("Rent", CategoryType.FIXED);
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC);
+    private static final UUID FOOD_ID = UUID.fromString("5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e");
 
-    private final InMemoryExpenseRepository expenseRepository = new InMemoryExpenseRepository();
-    private final ExpenseCategoryUsage categoryUsage = new ExpenseCategoryUsage(expenseRepository);
+    @Mock
+    private ExpenseRepository expenseRepository;
+
+    @InjectMocks
+    private ExpenseCategoryUsage categoryUsage;
 
     @Test
     void isInUse_shouldReturnTrue_whenCategoryHasExpenses() {
-        expenseRepository.save(expenseIn(FOOD));
+        when(expenseRepository.existsByCategoryId(FOOD_ID)).thenReturn(true);
 
-        boolean inUse = categoryUsage.isInUse(FOOD.getId());
+        boolean inUse = categoryUsage.isInUse(FOOD_ID);
 
         assertThat(inUse).isTrue();
     }
 
     @Test
     void isInUse_shouldReturnFalse_whenCategoryHasNoExpenses() {
-        expenseRepository.save(expenseIn(RENT));
+        when(expenseRepository.existsByCategoryId(FOOD_ID)).thenReturn(false);
 
-        boolean inUse = categoryUsage.isInUse(FOOD.getId());
+        boolean inUse = categoryUsage.isInUse(FOOD_ID);
 
         assertThat(inUse).isFalse();
-    }
-
-    private static Expense expenseIn(Category category) {
-        return new Expense(Money.of("100.00", "UAH"), LocalDate.of(2026, 11, 15), "Expense", category, CLOCK);
     }
 }
