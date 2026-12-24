@@ -18,11 +18,23 @@ public class Expense {
     private Category category;
 
     public Expense(Money amount, LocalDate date, String description, Category category, Clock clock) {
-        this.id = UUID.randomUUID();
+        this(UUID.randomUUID(), amount, requireNotInFuture(date, clock), description, category);
+    }
+
+    private Expense(UUID id, Money amount, LocalDate date, String description, Category category) {
+        this.id = Objects.requireNonNull(id, "id must not be null");
         this.amount = requirePositive(amount);
-        this.date = requireNotInFuture(date, clock);
+        this.date = Objects.requireNonNull(date, "date must not be null");
         this.category = Objects.requireNonNull(category, "category must not be null");
         this.description = description;
+    }
+
+    /**
+     * Rebuilds an expense that already exists, for example one read from storage, keeping its id.
+     * The date is not compared with today: that rule applies when an expense is recorded, not when it is read back.
+     */
+    public static Expense restore(UUID id, Money amount, LocalDate date, String description, Category category) {
+        return new Expense(id, amount, date, description, category);
     }
 
     public UUID getId() {

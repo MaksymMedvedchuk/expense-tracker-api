@@ -14,11 +14,4 @@ public record ExpenseFilter(LocalDate from, LocalDate to, UUID categoryId) {
             throw new IllegalArgumentException("from must not be after to: " + from + " > " + to);
         }
     }
-
-    public boolean matches(Expense expense) {
-        LocalDate date = expense.getDate();
-        return (from == null || !date.isBefore(from))
-                && (to == null || !date.isAfter(to))
-                && (categoryId == null || categoryId.equals(expense.getCategory().getId()));
-    }
 }

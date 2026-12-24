@@ -36,31 +36,23 @@ class JpaCategoryRepository implements CategoryRepository {
 
     @Override
     public Category save(Category category) {
-        return toDomain(categoryEntityRepository.save(toEntity(category)));
+        return categoryEntityRepository.save(CategoryEntity.from(category)).toDomain();
     }
 
     @Override
     public Optional<Category> findById(UUID id) {
-        return categoryEntityRepository.findById(id).map(JpaCategoryRepository::toDomain);
+        return categoryEntityRepository.findById(id).map(CategoryEntity::toDomain);
     }
 
     @Override
     public List<Category> findAll() {
         return categoryEntityRepository.findAll(Sort.by("name")).stream()
-                .map(JpaCategoryRepository::toDomain)
+                .map(CategoryEntity::toDomain)
                 .toList();
     }
 
     @Override
     public void deleteById(UUID id) {
         categoryEntityRepository.deleteById(id);
-    }
-
-    private static CategoryEntity toEntity(Category category) {
-        return new CategoryEntity(category.getId(), category.getName(), category.getType());
-    }
-
-    private static Category toDomain(CategoryEntity entity) {
-        return Category.restore(entity.getId(), entity.getName(), entity.getType());
     }
 }

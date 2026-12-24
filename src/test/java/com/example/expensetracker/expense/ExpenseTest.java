@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -248,6 +249,45 @@ class ExpenseTest {
         Expense second = new Expense(AMOUNT, DATE, "Coffee", FOOD, CLOCK);
 
         assertThat(first.getId()).isNotNull().isNotEqualTo(second.getId());
+    }
+
+    @Test
+    void restore_shouldKeepGivenIdAndFields() {
+        UUID id = UUID.fromString("7a1c9e2b-4f3d-4b8a-9c6e-2d1f0a3b5c7e");
+
+        Expense expense = Expense.restore(id, AMOUNT, DATE, "Coffee", FOOD);
+
+        assertThat(expense.getId()).isEqualTo(id);
+        assertThat(expense.getAmount()).isEqualTo(AMOUNT);
+        assertThat(expense.getDate()).isEqualTo(DATE);
+        assertThat(expense.getDescription()).isEqualTo("Coffee");
+        assertThat(expense.getCategory()).isSameAs(FOOD);
+    }
+
+    @Test
+    void restore_shouldKeepDate_whenDateIsAfterToday() {
+        LocalDate dayAfterToday = TODAY.plusDays(1);
+
+        Expense expense = Expense.restore(UUID.randomUUID(), AMOUNT, dayAfterToday, "Coffee", FOOD);
+
+        assertThat(expense.getDate()).isEqualTo(dayAfterToday);
+    }
+
+    @Test
+    void restore_shouldThrowException_whenAmountIsNotPositive() {
+        Money zero = Money.of("0.00", "UAH");
+        UUID id = UUID.randomUUID();
+
+        assertThatThrownBy(() -> Expense.restore(id, zero, DATE, "Coffee", FOOD))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageStartingWith("expense amount must be positive");
+    }
+
+    @Test
+    void restore_shouldThrowException_whenIdIsNull() {
+        assertThatThrownBy(() -> Expense.restore(null, AMOUNT, DATE, "Coffee", FOOD))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("id must not be null");
     }
 
     @Test
