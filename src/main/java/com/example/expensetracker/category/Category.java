@@ -12,9 +12,21 @@ public class Category {
     private CategoryType type;
 
     public Category(String name, CategoryType type) {
-        this.id = UUID.randomUUID();
+        this(UUID.randomUUID(), name, type);
+    }
+
+    private Category(UUID id, String name, CategoryType type) {
+        this.id = Objects.requireNonNull(id, "id must not be null");
         this.name = normalizeName(name);
         this.type = requireType(type);
+    }
+
+    /**
+     * Rebuilds a category that already exists, for example one read from storage, keeping its id.
+     * Use the public constructor to create a new category.
+     */
+    public static Category restore(UUID id, String name, CategoryType type) {
+        return new Category(id, name, type);
     }
 
     public UUID getId() {
