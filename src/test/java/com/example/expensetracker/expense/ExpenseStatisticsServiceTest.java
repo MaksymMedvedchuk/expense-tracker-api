@@ -10,10 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,9 +21,6 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ExpenseStatisticsServiceTest {
-
-    private static final Category FOOD = new Category("Food", CategoryType.VARIABLE);
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     private static final LocalDate FROM = LocalDate.of(2026, 11, 1);
     private static final LocalDate TO = LocalDate.of(2026, 11, 30);
@@ -50,7 +44,7 @@ class ExpenseStatisticsServiceTest {
 
     @Test
     void totalFor_shouldReturnEmpty_whenThereAreNoExpenses() {
-        givenExpensesBetween(FROM, TO);
+        givenTotalsBetween(FROM, TO);
 
         Optional<Money> total = service.totalFor(FROM, TO);
 
@@ -58,25 +52,13 @@ class ExpenseStatisticsServiceTest {
     }
 
     @Test
-    void totalFor_shouldReturnAmount_whenThereIsOneExpenseInPeriod() {
-        Money amount = Money.of("150.00", "UAH");
-        givenExpensesBetween(FROM, TO, new Expense(amount, LocalDate.of(2026, 11, 15), "Lunch", FOOD, CLOCK));
+    void totalFor_shouldReturnSum_whenAllExpensesShareCurrency() {
+        Money sum = Money.of("123.00", "UAH");
+        givenTotalsBetween(FROM, TO, sum);
 
         Optional<Money> total = service.totalFor(FROM, TO);
 
-        assertThat(total).contains(amount);
-    }
-
-    @Test
-    void totalFor_shouldSumAllExpensesInPeriod() {
-        givenExpensesBetween(FROM, TO,
-                expenseOn(FROM, "100.00"),
-                expenseOn(LocalDate.of(2026, 11, 15), "20.00"),
-                expenseOn(TO, "3.00"));
-
-        Optional<Money> total = service.totalFor(FROM, TO);
-
-        assertThat(total).contains(Money.of("123.00", "UAH"));
+        assertThat(total).contains(sum);
     }
 
     @Test
@@ -88,9 +70,7 @@ class ExpenseStatisticsServiceTest {
 
     @Test
     void totalFor_shouldThrowException_whenExpensesHaveDifferentCurrencies() {
-        givenExpensesBetween(FROM, TO,
-                new Expense(Money.of("100.00", "UAH"), FROM, "Taxi", FOOD, CLOCK),
-                new Expense(Money.of("10.00", "USD"), TO, "Book", FOOD, CLOCK));
+        givenTotalsBetween(FROM, TO, Money.of("100.00", "UAH"), Money.of("10.00", "USD"));
 
         assertThatThrownBy(() -> service.totalFor(FROM, TO))
                 .isInstanceOf(MixedCurrenciesException.class)
@@ -99,7 +79,7 @@ class ExpenseStatisticsServiceTest {
 
     @Test
     void totalsByCategory_shouldReturnEmptyMap_whenThereAreNoExpenses() {
-        givenExpensesBetween(FROM, TO);
+        givenCategoryTotalsBetween(FROM, TO);
 
         Map<Category, Money> totals = service.totalsByCategory(FROM, TO);
 
@@ -107,13 +87,12 @@ class ExpenseStatisticsServiceTest {
     }
 
     @Test
-    void totalsByCategory_shouldSumExpensesPerCategory_whenExpensesShareCategory() {
+    void totalsByCategory_shouldReturnSumPerCategory_whenAllExpensesShareCurrency() {
         Category food = categoryNamed("Food");
         Category transport = categoryNamed("Transport");
-        givenExpensesBetween(FROM, TO,
-                expenseIn(food, "150.00"),
-                expenseIn(transport, "200.00"),
-                expenseIn(food, "300.00"));
+        givenCategoryTotalsBetween(FROM, TO,
+                new CategoryTotal(food, Money.of("450.00", "UAH")),
+                new CategoryTotal(transport, Money.of("200.00", "UAH")));
 
         Map<Category, Money> totals = service.totalsByCategory(FROM, TO);
 
@@ -131,9 +110,9 @@ class ExpenseStatisticsServiceTest {
 
     @Test
     void totalsByCategory_shouldThrowException_whenCategoriesHaveDifferentCurrencies() {
-        givenExpensesBetween(FROM, TO,
-                new Expense(Money.of("100.00", "UAH"), FROM, "Lunch", categoryNamed("Food"), CLOCK),
-                new Expense(Money.of("10.00", "USD"), TO, "Ticket", categoryNamed("Travel"), CLOCK));
+        givenCategoryTotalsBetween(FROM, TO,
+                new CategoryTotal(categoryNamed("Food"), Money.of("100.00", "UAH")),
+                new CategoryTotal(categoryNamed("Travel"), Money.of("10.00", "USD")));
 
         assertThatThrownBy(() -> service.totalsByCategory(FROM, TO))
                 .isInstanceOf(MixedCurrenciesException.class)
@@ -142,7 +121,7 @@ class ExpenseStatisticsServiceTest {
 
     @Test
     void averagePerDay_shouldReturnEmpty_whenThereAreNoExpenses() {
-        givenExpensesBetween(FROM, TO);
+        givenTotalsBetween(FROM, TO);
 
         Optional<Money> average = service.averagePerDay(FROM, TO);
 
@@ -152,9 +131,7 @@ class ExpenseStatisticsServiceTest {
     @Test
     void averagePerDay_shouldDivideTotalByAllDaysInPeriodIncludingDaysWithoutExpenses() {
         LocalDate tenthDay = FROM.plusDays(9);
-        givenExpensesBetween(FROM, tenthDay,
-                expenseOn(FROM, "400.00"),
-                expenseOn(tenthDay, "600.00"));
+        givenTotalsBetween(FROM, tenthDay, Money.of("1000.00", "UAH"));
 
         Optional<Money> average = service.averagePerDay(FROM, tenthDay);
 
@@ -168,16 +145,12 @@ class ExpenseStatisticsServiceTest {
                 .hasMessage("from must not be after to: 2026-11-30 > 2026-11-01");
     }
 
-    private void givenExpensesBetween(LocalDate from, LocalDate to, Expense... expenses) {
-        when(expenseRepository.findBetween(from, to)).thenReturn(List.of(expenses));
+    private void givenTotalsBetween(LocalDate from, LocalDate to, Money... totals) {
+        when(expenseRepository.sumBetween(from, to)).thenReturn(List.of(totals));
     }
 
-    private static Expense expenseOn(LocalDate date, String amount) {
-        return new Expense(Money.of(amount, "UAH"), date, "Expense", FOOD, CLOCK);
-    }
-
-    private static Expense expenseIn(Category category, String amount) {
-        return new Expense(Money.of(amount, "UAH"), FROM, "Expense", category, CLOCK);
+    private void givenCategoryTotalsBetween(LocalDate from, LocalDate to, CategoryTotal... totals) {
+        when(expenseRepository.sumByCategoryBetween(from, to)).thenReturn(List.of(totals));
     }
 
     private static Category categoryNamed(String name) {

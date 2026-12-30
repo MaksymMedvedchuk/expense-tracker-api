@@ -1,7 +1,10 @@
 package com.example.expensetracker.expense.persistence;
 
+import com.example.expensetracker.category.Category;
+import com.example.expensetracker.common.Money;
 import com.example.expensetracker.common.Page;
 import com.example.expensetracker.common.PageRequest;
+import com.example.expensetracker.expense.CategoryTotal;
 import com.example.expensetracker.expense.Expense;
 import com.example.expensetracker.expense.ExpenseFilter;
 import com.example.expensetracker.expense.ExpenseRepository;
@@ -9,7 +12,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Currency;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,9 +41,18 @@ class JpaExpenseRepository implements ExpenseRepository {
     }
 
     @Override
-    public List<Expense> findBetween(LocalDate from, LocalDate to) {
-        return expenseEntityRepository.findByDateBetween(from, to).stream()
-                .map(ExpenseEntity::toDomain)
+    public List<Money> sumBetween(LocalDate from, LocalDate to) {
+        return expenseEntityRepository.sumBetween(from, to).stream()
+                .map(row -> money(row.total(), row.currency()))
+                .toList();
+    }
+
+    @Override
+    public List<CategoryTotal> sumByCategoryBetween(LocalDate from, LocalDate to) {
+        return expenseEntityRepository.sumByCategoryBetween(from, to).stream()
+                .map(row -> new CategoryTotal(
+                        Category.restore(row.categoryId(), row.categoryName(), row.categoryType()),
+                        money(row.total(), row.currency())))
                 .toList();
     }
 
@@ -77,5 +91,9 @@ class JpaExpenseRepository implements ExpenseRepository {
     @Override
     public boolean existsByCategoryId(UUID categoryId) {
         return expenseEntityRepository.existsByCategoryId(categoryId);
+    }
+
+    private static Money money(BigDecimal amount, String currencyCode) {
+        return new Money(amount, Currency.getInstance(currencyCode));
     }
 }

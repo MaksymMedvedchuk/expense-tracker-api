@@ -14,6 +14,10 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * Statistics over a period. The database does the summing, grouped by currency; this service
+ * enforces that sums in different currencies are never combined.
+ */
 public class ExpenseStatisticsService {
 
     private final ExpenseRepository expenseRepository;
@@ -23,34 +27,28 @@ public class ExpenseStatisticsService {
     }
 
     public Optional<Money> totalFor(LocalDate from, LocalDate to) {
-        return expensesWithin(from, to)
-                .map(Expense::getAmount)
-                .reduce(Money::add);
+        requireValidPeriod(from, to);
+        List<Money> totals = expenseRepository.sumBetween(from, to);
+        requireSingleCurrency(totals.stream().map(Money::currency));
+        return totals.stream().findFirst();
     }
 
     public Map<Category, Money> totalsByCategory(LocalDate from, LocalDate to) {
-        return expensesWithin(from, to)
-                .collect(Collectors.toUnmodifiableMap(Expense::getCategory, Expense::getAmount, Money::add));
+        requireValidPeriod(from, to);
+        List<CategoryTotal> totals = expenseRepository.sumByCategoryBetween(from, to);
+        requireSingleCurrency(totals.stream().map(total -> total.total().currency()));
+        return totals.stream()
+                .collect(Collectors.toUnmodifiableMap(CategoryTotal::category, CategoryTotal::total));
     }
 
     public Optional<Money> averagePerDay(LocalDate from, LocalDate to) {
         return totalFor(from, to).map(total -> total.divide(daysInclusive(from, to)));
     }
 
-    private Stream<Expense> expensesWithin(LocalDate from, LocalDate to) {
-        requireValidPeriod(from, to);
-        List<Expense> within = expenseRepository.findBetween(from, to);
-        requireSingleCurrency(within);
-        return within.stream();
-    }
-
-    private static void requireSingleCurrency(List<Expense> expenses) {
-        List<Currency> currencies = expenses.stream()
-                .map(expense -> expense.getAmount().currency())
-                .distinct()
-                .toList();
-        if (currencies.size() > 1) {
-            throw new MixedCurrenciesException(currencies.get(0), currencies.get(1));
+    private static void requireSingleCurrency(Stream<Currency> currencies) {
+        List<Currency> distinct = currencies.distinct().toList();
+        if (distinct.size() > 1) {
+            throw new MixedCurrenciesException(distinct.get(0), distinct.get(1));
         }
     }
 
